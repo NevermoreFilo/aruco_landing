@@ -50,13 +50,13 @@ class ArucoLanding:
         self.TOL_POS_1 = 0.5 # tolleranza nell'errore di x/y per la fase 1
 
         self.KP_2 = 0.4 #m/s
-        self.VMAX_2 = 0.4 # m/s
+        self.VMAX_2 = 1 # m/s
         self.ANGOLO_CALIBRAZIONE_YAW_2 = 0  # angolo
         self.TOL_YAW_2 = np.radians(5) # tolleranza errore nello yaw
         self.TOL_POS_2 = 0.1 # tolleranza nell'errore di x/y per la fase 2, 10 cm
 
         self.KP_3 = 0.3 #m/s
-        self.VMAX_3 = 0.3 # m/s
+        self.VMAX_3 = 1 # m/s
         self.ANGOLO_CALIBRAZIONE_YAW_3 = 0  # angolo
         self.TOL_YAW_3 = np.radians(3) # tolleranza errore nello yaw
         self.TOL_POS_3 = 0.02 # tolleranza nell'errore di x/y per la fase 3, 2 cm
@@ -79,6 +79,9 @@ class ArucoLanding:
 # Funzione per la gestione della fase 1: allineamento grossolano e prima discesa di quota
     def fase_1(self):
         print("Allineamento fase 1")
+        _,_,alt = self.get_global_pos() # prelevo la quota attuale
+        if alt < 10: # se sono al di sotto di una certa quota, passo direttamente alla fase 2
+            return
         t0 = time.time()
         while True:
             if(time.time()-t0) > 60:
@@ -103,7 +106,7 @@ class ArucoLanding:
             # se tutti i parametri sono nella soglia di tolleranza, sono allineato
             if x_ok and y_ok and yaw_ok:
                 print("Primo allineamento completato, discesa...")
-                self.discesa_drone(-4)                    # scendo a 5m per la fase 2
+                self.movimento_verticale_drone(-4)                    # scendo a 5m per la fase 2
                 self.attendi_quota(-4)
                 print("Fase 1 completata")
                 return
@@ -123,10 +126,13 @@ class ArucoLanding:
 
     # Funzione per la gestione della fase 2: allineamento più preciso ed ultima discesa di quota prima dell'atterraggio
     def fase_2(self):
+        _,_,alt = self.get_global_pos() # prelevo la quota attuale
+        if alt < 3: # se sono al di sotto di una certa quota, passo direttamente alla fase 3
+            return
         contatore_frame = 0
-        t0=time.time()
         self.set_param('LAND_SPEED', 50)   # cm/s
         ids = self.ID_ATTESI_2
+        t0=time.time()
         print("Allineamento fase 2")
         while True:
             if(time.time()-t0) > 60:
@@ -151,7 +157,7 @@ class ArucoLanding:
             if abs (err_avanti) < self.TOL_POS_2 and abs(err_destra) < self.TOL_POS_2 and abs(err_yaw) < self.TOL_YAW_2:
                 if contatore_frame >= self.FRAME_FASE2:
                     print("Secondo allineamento completato, discesa...")
-                    self.discesa_drone(-0.7)                    # scendo a 0.7m per la fase 3
+                    self.movimento_verticale_drone(-0.7)                    # scendo a 0.7m per la fase 3
                     self.attendi_quota(-0.7)
                     print("Fase 2 completata")
                     return
@@ -179,6 +185,10 @@ class ArucoLanding:
     # Funzione per la gestione della fase 3: allineamento finale ed atterraggio
     def fase_3(self):
         contatore_frame = 0
+        _,_,alt = self.get_global_pos() # prelevo la quota attuale
+        if alt < 0.6: # se sono al di sotto di una certa quota rischio di non vedere i marker, quindi risalgo 
+            self.movimento_verticale_drone(-0.7) # vado a quota 0.7 m
+            self.attendi_quota(-0.7)
         t0=time.time()
         self.set_param('LAND_SPEED', 10)   # cm/s
         time.sleep(2)
@@ -187,7 +197,11 @@ class ArucoLanding:
         while True:
             if(time.time()-t0) > 60:
                 raise Exception
-            
+            _,_,alt = self.get_global_pos()
+            if alt < 0.6:   # un po' sotto 0.7 per non innescarlo di continuo per rumore
+                self.movimento_verticale_drone(-0.7)
+                self.attendi_quota(-0.7)
+                continue
             snap = self.stream.snapshot()
             ora = time.time()
             if not all(i in snap and ora - snap[i]['t'] < 0.5 for i in ids): # marker perso: failsafe
@@ -195,10 +209,12 @@ class ArucoLanding:
                 #time.sleep(0.1)
                 disponibili = [i for i in ids if i in snap and ora - snap[i]['t']<0.5] # prendo gli id disponibili
                 if len(disponibili)==0: # singoli casi
-                        self.allinea_drone(0, 0, 0)   # nessun marker: fermo
+                        contatore_frame = 0
+                        self.allinea_drone(0, 0, 0)   # nessun marker, rimango fermo (caso degenere)
                         time.sleep(0.1)
                         continue
                 if len(disponibili) < 4: # failsafe
+                    contatore_frame = 0
                     destra_lista = []
                     avanti_lista = []
                     for i in disponibili:
@@ -310,19 +326,6 @@ class ArucoLanding:
         0, 0, 0,
         0, yaw_rate)                 # yaw ignorato, yaw_rate usato
 
-        
-    # Funzione ausiliaria che porta il drone ad una determinata quota, mantenendolo fermo sulle altre coordinate
-    def discesa_drone(self, quota):
-        x, y, _ = self.get_local_pos()
-        yaw = self.stato['ATTITUDE'].yaw     
-        self.master.mav.set_position_target_local_ned_send(
-            0, self.master.target_system, self.master.target_component,
-            mavutil.mavlink.MAV_FRAME_LOCAL_NED,
-            0b100111111000,          # posizione + yaw (yaw_rate ignorato)
-            x, y, quota,
-            0, 0, 0,
-            0, 0, 0,
-            yaw, 0)
 
      # Funzione ausiliaria che attende che il drone raggiunga una certa quota   
     def attendi_quota(self, quota, tol=0.15, timeout=30):
@@ -335,6 +338,19 @@ class ArucoLanding:
                 return
             time.sleep(0.1)
         print("Timeout: quota non raggiunta")
+
+    # Funzione ausiliaria che muove il drone verticalmente, mantenendo le altre coordinate ferme
+    def movimento_verticale_drone(self, quota):
+        x, y, _ = self.get_local_pos()
+        yaw = self.stato['ATTITUDE'].yaw     
+        self.master.mav.set_position_target_local_ned_send(
+            0, self.master.target_system, self.master.target_component,
+            mavutil.mavlink.MAV_FRAME_LOCAL_NED,
+            0b100111111000,          # posizione + yaw (yaw_rate ignorato)
+            x, y, quota,
+            0, 0, 0,
+            0, 0, 0,
+            yaw, 0)
 
     # Funzione ausiliaria che imposta il drone in modalità di atterraggio e attende che i motori siano disarmati
     def atterraggio_drone(self, timeout=60):
