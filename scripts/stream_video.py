@@ -62,6 +62,11 @@ class StreamVideo:
         self.marker_points_2 = quadrato(0.4)    # ID 1-4, 40 x 40 cm
         self.marker_points_3 = quadrato(0.1)    # ID 5-8, 10 x 10
 
+
+        self._frame_lock = threading.Lock() # lock per proteggere l'accesso all'ultimo frame
+        self._ultimo_frame = None
+        self._frame_id = 0
+
         self._lock = threading.Lock()
         self._marker = {}                        # {id: dict(tvec, angolo, t)}
 
@@ -96,6 +101,16 @@ class StreamVideo:
                 pass
             frame_arrivato.wait(3)          # riprova ogni 3s finché non arriva un frame
 
+
+    def cattura_loop(self, cap, stop_event):
+        while not stop_event.is_set():
+            ret, frame = cap.read()
+            if not ret:
+                continue
+            with self._frame_lock:
+                self._ultimo_frame = frame
+                self._frame_id += 1
+
     def avvio_streaming(self, stop_event, timeout=90):
         print("Avvio streaming...")
         cap_pronto = threading.Event()
@@ -110,14 +125,9 @@ class StreamVideo:
             pass
         time.sleep(1)
 
-        # # apre la pipeline
+        # apre la pipeline
         threading.Thread(target=apri, daemon=True).start()
-        time.sleep(2)                      # lascio a GStreamer il tempo di mettersi in ascolto
-
-        # accendo lo stream, riprovando finché non arriva un frame
-        frame_arrivato = threading.Event()
-        threading.Thread(target=self.richiedi_stream, args=(stop_event, frame_arrivato),
-                        daemon=True).start()
+        time.sleep(2)                      # lascio il tempo di mettersi in ascolto
 
         if not cap_pronto.wait(timeout):
             print("Errore: pipeline non aperta")
@@ -128,28 +138,48 @@ class StreamVideo:
             print("Errore: impossibile aprire lo stream video")
             stop_event.set()
             return
-        frame = None
+
+        # accendo lo stream, riprovando finché non arriva un frame
+        frame_arrivato = threading.Event()
+        threading.Thread(target=self.richiedi_stream, args=(stop_event, frame_arrivato),
+                        daemon=True).start()
+
+        # avvio il thread di sola cattura, che tiene sempre il frame più recente
+        threading.Thread(target=self.cattura_loop, args=(cap, stop_event), daemon=True).start()
+
+        # attendo il primo frame disponibile
         t0 = time.time()
-        while frame is None and not stop_event.is_set():
-            ret, f = cap.read()
-            if ret:
-                frame = f
+        frame = None
+        while not stop_event.is_set():
+            with self._frame_lock:
+                frame = self._ultimo_frame
+            if frame is not None:
                 frame_arrivato.set()
-            elif time.time() - t0 > timeout:
+                break
+            if time.time() - t0 > timeout:
                 print("Errore: nessun frame ricevuto")
                 stop_event.set()
-        if frame is None:
-            cap.release()
+                cap.release()
+                return
+            time.sleep(0.01)
+        if stop_event.is_set():
             return
+
         self.flag_stream_attivo = True
         H, W = frame.shape[:2]
         fx = (W / 2) / np.tan(self.HFOV / 2)
         camera_matrix = np.array([[fx, 0, W / 2], [0, fx, H / 2], [0, 0, 1]], dtype=np.float64)
 
+        last_id = -1
         while not stop_event.is_set():
-            ret, frame = cap.read()
-            if not ret:
+            with self._frame_lock:
+                frame = self._ultimo_frame
+                fid = self._frame_id
+            if frame is None or fid == last_id:
+                time.sleep(0.005)
                 continue
+            last_id = fid
+
             corners, ids, _ = self.detector.detectMarkers(frame)
 
             attuali = {}

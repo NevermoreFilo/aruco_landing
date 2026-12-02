@@ -23,11 +23,17 @@ class ArucoLanding:
         # Di quanto si scosta il primo marker rispetto la stazione
         self.OFFSET_STAZIONE_DESTRA = 0
         self.OFFSET_STAZIONE_AVANTI = 1.5
-        self.OFFSET_MARKER_3 = {
+        self.OFFSET_MARKER_2 = {
             5: np.array([0.3, 0.3, 0]),   # marker in alto a destra
             6: np.array([ 0.3, -0.3, 0]),   # in basso a destra
             7: np.array([-0.3, 0.3, 0]),   # in alto a sinistra
             8: np.array([-0.3, -0.3, 0]),   # in basso a sinistra
+        }
+        self.OFFSET_MARKER_3 = {
+            5: np.array([0.55, 0.55, 0]),   # marker in alto a destra
+            6: np.array([ 0.55, -0.55, 0]),   # in basso a destra
+            7: np.array([-0.55, 0.55, 0]),   # in alto a sinistra
+            8: np.array([-0.55, -0.55, 0]),   # in basso a sinistra
         }
 
         self.HFOV = 1.047 # letto dal .sdf
@@ -50,7 +56,7 @@ class ArucoLanding:
         self.TOL_POS_1 = 0.5 # tolleranza nell'errore di x/y per la fase 1
 
         self.KP_2 = 0.4 #m/s
-        self.VMAX_2 = 1 # m/s
+        self.VMAX_2 = 0.4 # m/s
         self.ANGOLO_CALIBRAZIONE_YAW_2 = 0  # angolo
         self.TOL_YAW_2 = np.radians(5) # tolleranza errore nello yaw
         self.TOL_POS_2 = 0.1 # tolleranza nell'errore di x/y per la fase 2, 10 cm
@@ -67,11 +73,20 @@ class ArucoLanding:
         self.FRAME_FASE2 = 5
         self.FRAME_FASE3 = 10 # numero di frame in cui il drone deve rispettare l'allineamento (essere dentro le soglie)
 
+        self.KI_1 = 0.1 # integrali per la correzione della posizione
+        self.KI_2 = 0.05 
+        self.KI_3 = 0.02  
+
+        self.LIMITE_ACCUMOLO = 2.0
+
         # Variabili globali
         self.coordinate_globali_stazione = [0,0,0]
         self.coordinate_origine = [0,0,0] # Vettore lat long alt per le coordinate globali
         self.lock = threading.Lock()    # lock per marker_individuati
         self.marker_individuati = {}    # {id: dict(tvec=..., err_yaw=..., t=...)}
+
+        self.integrale_destra = 0
+        self.integrale_avanti = 0
 
         self.stato = {} # mantiene lo stato dei messaggi (viene usato poi per svuotare il buffer)
 
@@ -130,7 +145,7 @@ class ArucoLanding:
         if alt < 3: # se sono al di sotto di una certa quota, passo direttamente alla fase 3
             return
         contatore_frame = 0
-        self.set_param('LAND_SPEED', 50)   # cm/s
+        self.set_param('LAND_SPEED', 80)   # cm/s
         ids = self.ID_ATTESI_2
         t0=time.time()
         print("Allineamento fase 2")
@@ -139,11 +154,32 @@ class ArucoLanding:
                 raise Exception
             snap = self.stream.snapshot()
             ora = time.time()
-            if not all(i in snap and ora - snap[i]['t'] < 0.5 for i in ids):
-                self.allinea_drone(0,0,0)             # marker perso: fermo
-                time.sleep(0.1)
-                continue
+            if not all(i in snap and ora - snap[i]['t'] < 0.5 for i in ids): # marker perso: failsafe
+                #self.allinea_drone(0,0,0)            
+                #time.sleep(0.1)
+                disponibili = [i for i in ids if i in snap and ora - snap[i]['t']<0.5] # prendo gli id disponibili
+                if len(disponibili)==0: # singoli casi
+                        contatore_frame = 0
+                        self.allinea_drone(0, 0, 0)   # nessun marker, rimango fermo (caso degenere)
+                        time.sleep(0.1)
+                        continue
+                if len(disponibili) < 4: # failsafe
+                    contatore_frame = 0
+                    destra_lista = []
+                    avanti_lista = []
+                    for i in disponibili:
+                        tx, ty, _ = snap[i]['tvec']
+                        odx, oav, _ = self.OFFSET_MARKER_2[i]
+                        destra_lista.append(tx - odx)
+                        avanti_lista.append(-ty - oav) # la y della camera cresce verso il basso
 
+                    err_destra = float(np.mean(destra_lista))
+                    err_avanti = float(np.mean(avanti_lista))
+                    vx = np.clip(self.KP_3 * err_avanti, -self.VMAX_3, self.VMAX_3)
+                    vy = np.clip(self.KP_3 * err_destra, -self.VMAX_3, self.VMAX_3)
+                    self.allinea_drone(vx, vy, 0)   # lo yaw non lo correggo perché richiederebbe vari casi a se stanti
+                    time.sleep(0.1)
+                    continue
             p = {i: np.array(snap[i]['tvec']) for i in ids}   
             cx, cy, cz = np.mean([p[i] for i in ids], axis=0) # centro stimato
             # Coppia parallela
@@ -151,7 +187,11 @@ class ArucoLanding:
 
             err_destra = cx
             err_avanti = -cy
-            err_yaw = utils.wrap(np.arctan2(v[1], v[0]) - self.ANGOLO_CALIBRAZIONE_YAW_2)                        
+            print("Errore avanti: ", err_avanti, " errore destra: ", err_destra)
+            err_yaw = utils.wrap(np.arctan2(v[1], v[0]) - self.ANGOLO_CALIBRAZIONE_YAW_2)               
+
+            self.integrale_destra = np.clip(self.integrale_destra + err_destra * 0.1, -self.LIMITE_ACCUMOLO, self.LIMITE_ACCUMOLO)
+            self.integrale_avanti = np.clip(self.integrale_avanti + err_avanti * 0.1, -self.LIMITE_ACCUMOLO, self.LIMITE_ACCUMOLO)         
 
             # se tutti i parametri sono nella soglia di tolleranza, sono allineato
             if abs (err_avanti) < self.TOL_POS_2 and abs(err_destra) < self.TOL_POS_2 and abs(err_yaw) < self.TOL_YAW_2:
@@ -168,8 +208,8 @@ class ArucoLanding:
                     continue
             else:
                 contatore_frame = 0
-                vx = np.clip(self.KP_2 * err_avanti, -self.VMAX_2, self.VMAX_2)
-                vy = np.clip(self.KP_2 * err_destra, -self.VMAX_2, self.VMAX_2)
+                vx = np.clip(self.KP_2*err_avanti + self.KI_2*self.integrale_avanti, -self.VMAX_2, self.VMAX_2)
+                vy = np.clip(self.KP_2*err_destra + self.KI_2*self.integrale_destra, -self.VMAX_2, self.VMAX_2)
                 yaw_rate = np.clip(self.KP_YAW * err_yaw, -self.YAW_RATE_MAX, self.YAW_RATE_MAX)
                 # se la posizione è giusta ma lo yaw no, allineo e basta
                 if abs(err_avanti) < self.TOL_POS_2 and abs(err_destra) < self.TOL_POS_2:
@@ -186,9 +226,10 @@ class ArucoLanding:
     def fase_3(self):
         contatore_frame = 0
         _,_,alt = self.get_global_pos() # prelevo la quota attuale
-        if alt < 0.6: # se sono al di sotto di una certa quota rischio di non vedere i marker, quindi risalgo 
+        if alt < 0.5: # se sono al di sotto di una certa quota rischio di non vedere i marker, quindi risalgo 
             self.movimento_verticale_drone(-0.7) # vado a quota 0.7 m
             self.attendi_quota(-0.7)
+            print("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
         t0=time.time()
         self.set_param('LAND_SPEED', 10)   # cm/s
         time.sleep(2)
@@ -198,7 +239,7 @@ class ArucoLanding:
             if(time.time()-t0) > 60:
                 raise Exception
             _,_,alt = self.get_global_pos()
-            if alt < 0.6:   # un po' sotto 0.7 per non innescarlo di continuo per rumore
+            if alt < 0.5:   # un po' sotto 0.7 per non innescarlo di continuo per rumore
                 self.movimento_verticale_drone(-0.7)
                 self.attendi_quota(-0.7)
                 continue
@@ -248,11 +289,16 @@ class ArucoLanding:
                     continue
                 else: 
                     print("Terzo allineamento completato, atterraggio...")
+                    x_preatterraggio,y_preatterraggio,z_preatterraggio = utils.posizione_reale_gazebo() # leggo la posizione subito prima di atterrare per poter misurare l'effetto del vento
                     atterrato = self.atterraggio_drone()
                     if (not atterrato):
                         return(dict(esito="fallito"))
                         
                     x,y,z = utils.posizione_reale_gazebo() #prendo la posizione in NED e la cambio per averla in coordinate globali
+                    lat_preatterraggio, long_preatterraggio, _ = pm.ned2geodetic(
+                        y_preatterraggio, x_preatterraggio, z_preatterraggio, # conversione ENU -> NED
+                        self.coordinate_origine[0], self.coordinate_origine[1], self.coordinate_origine[2]
+                    )
                     lat, long, _ = pm.ned2geodetic(
                         y, x, -z, # conversione ENU -> NED
                         self.coordinate_origine[0], self.coordinate_origine[1], self.coordinate_origine[2]
@@ -262,6 +308,7 @@ class ArucoLanding:
                         (lat, long),
                         (self.coordinate_globali_stazione[0], self.coordinate_globali_stazione[1])
                     ).meters
+                    print("Posizione pre-atterraggio lat: ", lat_preatterraggio, " long: ", long_preatterraggio)
                     print("Atterraggio avvenuto alle coordinate lat: ", lat, " long: ", long, " e con yaw: ", yaw)
                     print("Errore nell'atterraggio: ", errore)
                     print("Fase 3 completata")
