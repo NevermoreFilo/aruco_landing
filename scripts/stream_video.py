@@ -6,14 +6,19 @@ import cv2
 import numpy as np
 import subprocess
 import os
+import gi
+gi.require_version('Gst', '1.0')
+gi.require_version('GstApp', '1.0')
+from gi.repository import Gst, GstApp
+Gst.init(None)
 
 class StreamVideo:
     def __init__(self):
-        # self.pipeline = ( # non più usata dopo il passaggio a FFMPEG
-        #     "udpsrc port=5600 caps=application/x-rtp,media=video,clock-rate=90000,encoding-name=H264 "
-        #     "! rtph264depay ! avdec_h264 ! videoconvert "
-        #     "! appsink name=appsink sync=false drop=true max-buffers=1"
-        # )
+        self.PIPELINE_GST = (
+            "udpsrc port=5600 caps=application/x-rtp,media=video,clock-rate=90000,encoding-name=H264 "
+            "! rtph264depay ! avdec_h264 ! videoconvert ! video/x-raw,format=BGR "
+            "! appsink name=sink emit-signals=false sync=false max-buffers=1 drop=true"
+        )
         os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = (
             "protocol_whitelist;file,udp,rtp|"
             "fflags;nobuffer|"
@@ -102,42 +107,36 @@ class StreamVideo:
             frame_arrivato.wait(3)          # riprova ogni 3s finché non arriva un frame
 
 
-    def cattura_loop(self, cap, stop_event):
-        while not stop_event.is_set():
-            ret, frame = cap.read()
-            if not ret:
-                continue
-            with self._frame_lock:
-                self._ultimo_frame = frame
-                self._frame_id += 1
+    def cattura_loop_gst(self, stop_event):
+        pipeline = Gst.parse_launch(self.PIPELINE_GST)
+        appsink = pipeline.get_by_name("sink")
+        pipeline.set_state(Gst.State.PLAYING)
+        try:
+            while not stop_event.is_set():
+                sample = appsink.try_pull_sample(Gst.SECOND)
+                if sample is None:
+                    continue
+                buf = sample.get_buffer()
+                caps = sample.get_caps().get_structure(0)
+                w, h = caps.get_value("width"), caps.get_value("height")
+                ok, mapinfo = buf.map(Gst.MapFlags.READ)
+                if not ok:
+                    continue
+                frame = np.frombuffer(mapinfo.data, dtype=np.uint8).reshape((h, w, 3)).copy()
+                buf.unmap(mapinfo)
+                with self._frame_lock:
+                    self._ultimo_frame = frame
+                    self._frame_id += 1
+        finally:
+            pipeline.set_state(Gst.State.NULL)
 
     def avvio_streaming(self, stop_event, timeout=90):
         print("Avvio streaming...")
-        cap_pronto = threading.Event()
-        cap_holder = {}
-        def apri():
-            cap_holder["cap"] = cv2.VideoCapture(self.sdp_path, cv2.CAP_FFMPEG)
-            cap_pronto.set()
-
         try:
             self.abilita_streaming()
         except subprocess.TimeoutExpired:
             pass
         time.sleep(1)
-
-        # apre la pipeline
-        threading.Thread(target=apri, daemon=True).start()
-        time.sleep(2)                      # lascio il tempo di mettersi in ascolto
-
-        if not cap_pronto.wait(timeout):
-            print("Errore: pipeline non aperta")
-            stop_event.set()
-            return
-        cap = cap_holder["cap"]
-        if not cap.isOpened():
-            print("Errore: impossibile aprire lo stream video")
-            stop_event.set()
-            return
 
         # accendo lo stream, riprovando finché non arriva un frame
         frame_arrivato = threading.Event()
@@ -145,8 +144,7 @@ class StreamVideo:
                         daemon=True).start()
 
         # avvio il thread di sola cattura, che tiene sempre il frame più recente
-        threading.Thread(target=self.cattura_loop, args=(cap, stop_event), daemon=True).start()
-
+        threading.Thread(target=self.cattura_loop_gst, args=(stop_event,), daemon=True).start()
         # attendo il primo frame disponibile
         t0 = time.time()
         frame = None
@@ -159,7 +157,6 @@ class StreamVideo:
             if time.time() - t0 > timeout:
                 print("Errore: nessun frame ricevuto")
                 stop_event.set()
-                cap.release()
                 return
             time.sleep(0.01)
         if stop_event.is_set():
@@ -203,5 +200,4 @@ class StreamVideo:
             if cv2.waitKey(1) & 0xFF == ord('q'):
                 stop_event.set()
                 break
-        cap.release()
         cv2.destroyAllWindows()

@@ -31,15 +31,15 @@ RC7_OPTION       213
 RC8_MAX          1900
 RC8_MIN          1100
 RC8_OPTION       214
-
-MNT1_DEFLT_MODE 1
+MNT1_DEFLT_MODE 3
+# Enable Earth-frame roll and pitch stabilization
+RC9_OPTION 185
 MNT1_NEUTRAL_Y -45
+
 # Mount1Roll
 SERVO9_FUNCTION  8
 # Mount1Pitch
 SERVO10_FUNCTION 7
 # Mount1Yaw
 SERVO11_FUNCTION 6
-
-	
 

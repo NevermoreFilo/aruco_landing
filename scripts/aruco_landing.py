@@ -24,10 +24,10 @@ class ArucoLanding:
         self.OFFSET_STAZIONE_DESTRA = 0
         self.OFFSET_STAZIONE_AVANTI = 1.5
         self.OFFSET_MARKER_2 = {
-            5: np.array([0.3, 0.3, 0]),   # marker in alto a destra
-            6: np.array([ 0.3, -0.3, 0]),   # in basso a destra
-            7: np.array([-0.3, 0.3, 0]),   # in alto a sinistra
-            8: np.array([-0.3, -0.3, 0]),   # in basso a sinistra
+            1: np.array([0.3, 0.3, 0]),   # marker in alto a destra
+            2: np.array([ 0.3, -0.3, 0]),   # in basso a destra
+            3: np.array([-0.3, 0.3, 0]),   # in alto a sinistra
+            4: np.array([-0.3, -0.3, 0]),   # in basso a sinistra
         }
         self.OFFSET_MARKER_3 = {
             5: np.array([0.55, 0.55, 0]),   # marker in alto a destra
