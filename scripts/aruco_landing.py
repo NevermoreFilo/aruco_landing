@@ -289,6 +289,8 @@ class ArucoLanding:
                     continue
                 else: 
                     print("Terzo allineamento completato, atterraggio...")
+                    roll, pitch, yaw = self.get_local_attitude()
+                    print("Attitudine pre-atterraggio roll: ", roll, " pitch: ", pitch, " yaw: ", yaw)
                     x_preatterraggio,y_preatterraggio,z_preatterraggio = utils.posizione_reale_gazebo() # leggo la posizione subito prima di atterrare per poter misurare l'effetto del vento
                     atterrato = self.atterraggio_drone()
                     if (not atterrato):
@@ -436,7 +438,20 @@ class ArucoLanding:
                 return m.x, m.y, m.z
             if time.time() - t0 > timeout:
                 raise TimeoutError("Nessun LOCAL_POSITION_NED ricevuto")
+            
             time.sleep(0.02)
+
+    # Funzione ausiliaria per ottenere la attitudine attuale locale
+    def get_local_attitude(self, timeout=2):
+        t0 = time.time()
+        while True:
+            self.aggiorna_stato()
+            m = self.stato.get('ATTITUDE')
+            if m is not None:
+                return m.roll, m.pitch, m.yaw
+            if time.time() - t0 > timeout:
+                raise TimeoutError("Nessun ATTITUDE ricevuto")
+
 
     # Funzione ausiliaria per ottenere la posizione attuale globale
     def get_global_pos(self, timeout=2):
