@@ -54,7 +54,7 @@ def forza_da_intensita(peso_kg, intensita_gradi):
 
 
 def esegui_raffica(args):
-    intensita = random.uniform(args.intensita_min, args.intensita_max)
+    intensita = args.intensita if args.intensita is not None else random.uniform(args.intensita_min, args.intensita_max) # intensità specificata da terminale o casuale tra min e max
     f_max = forza_da_intensita(args.peso, intensita)
     if args.max_forza is not None:
         f_max = min(f_max, args.max_forza)
@@ -96,6 +96,7 @@ def loop_raffiche(stop_event, args):
 def main():
     parser = argparse.ArgumentParser(description="Generatore di raffiche di vento via ApplyLinkWrench")
     parser.add_argument("--peso", type=float, default=1.5, help="massa del drone in kg")
+    parser.add_argument("--intensita", type=float, help="intensità delle folate: 0.70 per 5 nodi, 1.01 per 6 nodi")
     parser.add_argument("--intensita-min", type=float, default=0.5, help="angolo equivalente minimo (gradi)") # circa 4 nodi per l'iris
     parser.add_argument("--intensita-max", type=float, default=2.8, help="angolo equivalente massimo (gradi)") # circa 10 nodi per l'iris
     parser.add_argument("--intervallo-min", type=float, default=5.0, help="intervallo minimo tra raffiche (s)")
