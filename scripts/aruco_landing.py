@@ -150,7 +150,7 @@ class ArucoLanding:
         t0=time.time()
         print("Allineamento fase 2")
         while True:
-            if(time.time()-t0) > 60:
+            if(time.time()-t0) > 180:
                 raise Exception
             snap = self.stream.snapshot()
             ora = time.time()
@@ -229,14 +229,13 @@ class ArucoLanding:
         if alt < 0.5: # se sono al di sotto di una certa quota rischio di non vedere i marker, quindi risalgo 
             self.movimento_verticale_drone(-0.7) # vado a quota 0.7 m
             self.attendi_quota(-0.7)
-            print("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
         t0=time.time()
         self.set_param('LAND_SPEED', 10)   # cm/s
         time.sleep(2)
         ids = self.ID_ATTESI_3
         print("Allineamento fase 3")
         while True:
-            if(time.time()-t0) > 60:
+            if(time.time()-t0) > 180:
                 raise Exception
             _,_,alt = self.get_global_pos()
             if alt < 0.5:   # un po' sotto 0.7 per non innescarlo di continuo per rumore

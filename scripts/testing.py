@@ -17,6 +17,7 @@ sitl_log = open("sitl.log", "w")
 def crea_ambiente_simulazione():
     print("Creazione ambiente di simulazione...")
     procs = []
+    procs.append(subprocess.Popen("source", "~/arucoenv/bin/activate", shell=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)) # source dell'ambiente virtuale python
     procs.append(subprocess.Popen(
         ["gz", "sim", "-v4", "-r", "iris_runway.sdf"],
         preexec_fn=os.setsid, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
