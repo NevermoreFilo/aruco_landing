@@ -1,3 +1,5 @@
+import sys
+
 from pymavlink import mavutil
 import threading
 import time
@@ -84,10 +86,13 @@ with open(args.output, "a", newline="",) as f:
         writer.writeheader() # se il file è nuovo scrivo la testa, altrimenti no
     if risultato.get("esito")  == "fallito":
         writer.writerow({"vento": args.vento, "sigma":args.sigma, "seed":args.seed, "esito":"fallito", "errore":"N/A", "lat":"N/A", "long":"N/A", "yaw":"N/A"}) #scrivo i risultati registrati nel dizionario, nel file csv 
+        master.close()
+        sys.exit(1)
     elif risultato.get("esito") == None:
         writer.writerow({"vento": args.vento, "sigma":args.sigma, "seed":args.seed, "esito":"Errore nel lancio", "errore":"N/A", "lat":"N/A", "long":"N/A", "yaw":"N/A"}) #scrivo i risultati registrati nel dizionario, nel file csv 
+        master.close()
+        sys.exit(1)
     else:
         writer.writerow({"vento": args.vento, "sigma":args.sigma, "seed":args.seed, "esito":"ok", "errore":risultato["errore"], "lat":risultato["lat"], "long":risultato["long"], "yaw":risultato["yaw"]}) #scrivo i risultati registrati nel dizionario, nel file csv 
-
-
-master.close()
+        master.close()
+        sys.exit(0)

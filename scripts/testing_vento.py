@@ -10,12 +10,13 @@ ARDUPILOT_DIR = os.path.expanduser("~/ardupilot/Tools/autotest")   # adatta
 PYTHON_VENV = os.path.expanduser("~/arucoenv/bin/python3")          # interprete del virtualenv, usato direttamente
 VALORE_SIGMA = 3  # facciamo i test con il GPS nel caso peggiore
 RIPETIZIONI = 20
-CSV_OUT = "risultati_vento.csv"
+CSV_OUT = "risultati_vento_medio.csv"
 CAMPI = ["livello_vento", "sigma", "seed", "esito", "errore", "x", "y", "yaw"]
 PARAMETRI_CAMERA = os.path.expanduser("~/gz_ws/src/ardupilot_gazebo/config/gazebo-iris-gimbal.parm")
 
-VALORE_VENTO = "BASSO"      # etichetta del vento di base (deve corrispondere al <mean> impostato a mano nell'SDF, vedi nota in fondo)
-INTENSITA_FOLATA = "0.70"   # ~5 nodi aggiuntivi; usare "1.01" per il livello ~6 nodi
+VALORE_VENTO = "MEDIO"      # etichetta del vento di base (deve corrispondere al <mean> impostato a mano nell'SDF, vedi nota in fondo)
+INTENSITA_FOLATA_MIN = "0.70"   # ~5 nodi aggiuntivi
+INTENSITA_FOLATA_MAX = "1.01" # ~6 nodi
 
 sitl_log = open("sitl.log", "w")
 
@@ -103,10 +104,8 @@ def riga_presente(sigma, seed):
 
 
 for seed in range(RIPETIZIONI):
-    print("debug")
     processi = crea_ambiente_simulazione()
     time.sleep(10)
-    print("debug2")
     main_proc = None
     folate_proc = None
     try:
@@ -122,13 +121,14 @@ for seed in range(RIPETIZIONI):
 
         time.sleep(3)  # attendo che la fase 1 sia partita prima di iniziare con le folate, cosi' agiscono DURANTE il volo
         folate_proc = subprocess.Popen([PYTHON_VENV, "folate_vento.py", "--peso", "1.5",
-                                         "--intensita", INTENSITA_FOLATA,
+                                         "--intensita-min", INTENSITA_FOLATA_MIN,
+                                         "--intensita-max", INTENSITA_FOLATA_MAX,
                                          "--intervallo-min", "5.0", "--intervallo-max", "15.0",
                                          "--durata-min", "0.3", "--durata-max", "0.8",
                                          "--rampa", "0.3"])
 
         try:
-            main_proc.wait(timeout=300)
+            ret = main_proc.wait(timeout=300)
         except subprocess.TimeoutExpired:
             print(f"Timeout vento={VALORE_VENTO} seed={seed}")
             main_proc.kill()
@@ -143,5 +143,8 @@ for seed in range(RIPETIZIONI):
                 folate_proc.wait()
         distruggi_ambiente_simulazione(processi)
 
-    if not riga_presente(VALORE_SIGMA, seed):  # se non c'è la riga nel file vuoldire che il main non è arrivato a fine blocco e c'è stato un arresto anomalo, come un timeout
-        registra_fallito(VALORE_VENTO, seed, "Arresto anomalo")
+    if ret != 0:
+        registra_fallito(VALORE_VENTO, seed, "main.py terminato con errore o timeout")
+
+#    if not riga_presente(VALORE_SIGMA, seed):  # se non c'è la riga nel file vuoldire che il main non è arrivato a fine blocco e c'è stato un arresto anomalo, come un timeout
+#        registra_fallito(VALORE_VENTO, seed, "Arresto anomalo")
