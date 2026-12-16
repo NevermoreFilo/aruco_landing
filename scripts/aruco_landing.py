@@ -292,9 +292,6 @@ class ArucoLanding:
                     print("Attitudine pre-atterraggio roll: ", roll, " pitch: ", pitch, " yaw: ", yaw)
                     x_preatterraggio,y_preatterraggio,z_preatterraggio = utils.posizione_reale_gazebo() # leggo la posizione subito prima di atterrare per poter misurare l'effetto del vento
                     atterrato = self.atterraggio_drone()
-                    if (not atterrato):
-                        return(dict(esito="fallito"))
-                        
                     x,y,z = utils.posizione_reale_gazebo() #prendo la posizione in NED e la cambio per averla in coordinate globali
                     lat_preatterraggio, long_preatterraggio, _ = pm.ned2geodetic(
                         y_preatterraggio, x_preatterraggio, z_preatterraggio, # conversione ENU -> NED
@@ -309,6 +306,24 @@ class ArucoLanding:
                         (lat, long),
                         (self.coordinate_globali_stazione[0], self.coordinate_globali_stazione[1])
                     ).meters
+
+                    if (not atterrato): # forzo disarm e loggo la posizione
+                        print("Motori disarmati forzatamente")
+                        self.master.mav.command_long_send(
+                            self.master.target_system,  # target_system
+                            self.master.target_component,
+                            mavutil.mavlink.MAV_CMD_COMPONENT_ARM_DISARM, # command
+                            0, # confirmation
+                            0, # param1 (0 to indicate disarm)
+                            21196, # param2 (forza disarm)
+                            0, # param3
+                            0, # param4
+                            0, # param5
+                            0, # param6
+                            0) # param7
+                        return dict(esito="fallito_disarmo", errore=errore, lat=lat, long=long, yaw=yaw)
+                        
+
                     print("Posizione pre-atterraggio lat: ", lat_preatterraggio, " long: ", long_preatterraggio)
                     print("Atterraggio avvenuto alle coordinate lat: ", lat, " long: ", long, " e con yaw: ", yaw)
                     print("Errore nell'atterraggio: ", errore)
