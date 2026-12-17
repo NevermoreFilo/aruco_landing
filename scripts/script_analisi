@@ -1,0 +1,20 @@
+import csv, math
+
+R_LAT = 111320  # m per grado di latitudine (approssimazione piatta, va benissimo su scala cm)
+
+def distanza_m(lat1, lon1, lat2, lon2):
+    lat_media = math.radians((lat1 + lat2) / 2)
+    dlat = (lat2 - lat1) * R_LAT
+    dlon = (lon2 - lon1) * R_LAT * math.cos(lat_media)
+    return math.hypot(dlat, dlon)
+
+with open("risultati_vento_basso.csv", newline="") as f:
+    righe = list(csv.DictReader(f))
+
+print(f"{'vento':8}{'seed':>5}{'errore(cm)':>12}{'deriva(cm)':>12}")
+for r in righe:
+    if r["esito"] != "ok":
+        continue
+    deriva = distanza_m(float(r["lat_pre_land"]), float(r["long_pre_land"]), float(r["lat"]), float(r["long"])) * 100
+    errore = float(r["errore"]) * 100
+    print(f"{r['vento']:8}{r['seed']:>5}{errore:12.2f}{deriva:12.2f}")
