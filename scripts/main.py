@@ -81,18 +81,27 @@ stream.avvio_streaming(stop)    # bloccante, nel thread principale (per via di i
 
 nuovo = not os.path.exists(args.output)
 with open(args.output, "a", newline="",) as f:
-    writer = csv.DictWriter(f, fieldnames=["vento","sigma", "seed", "esito", "errore", "lat", "long", "yaw"]) # testa del file csv
+    writer = csv.DictWriter(f, fieldnames=["vento","sigma", "seed", "esito", "errore", "lat_pre_land", "long_pre_land",
+                                           "yaw_pre_land", "roll_pre_land", "pitch_pre_land",
+                                             "lat", "long", "yaw"]) # testa del file csv
     if nuovo:
         writer.writeheader() # se il file è nuovo scrivo la testa, altrimenti no
     if risultato.get("esito")  == "fallito":
-        writer.writerow({"vento": args.vento, "sigma":args.sigma, "seed":args.seed, "esito":"fallito", "errore":"N/A", "lat":"N/A", "long":"N/A", "yaw":"N/A"}) #scrivo i risultati registrati nel dizionario, nel file csv 
+        writer.writerow({"vento": args.vento, "sigma":args.sigma, "seed":args.seed, "esito":"fallito", "errore":"N/A", "lat_pre_land":"N/A", "long_pre_land":"N/A", 
+                         "yaw_pre_land":"N/A", "roll_pre_land":"N/A", "pitch_pre_land":"N/A",
+                         "lat":"N/A", "long":"N/A", "yaw":"N/A"}) #scrivo i risultati registrati nel dizionario, nel file csv 
         master.close()
         sys.exit(1)
     elif risultato.get("esito") == None:
-        writer.writerow({"vento": args.vento, "sigma":args.sigma, "seed":args.seed, "esito":"Errore nel lancio", "errore":"N/A", "lat":"N/A", "long":"N/A", "yaw":"N/A"}) #scrivo i risultati registrati nel dizionario, nel file csv 
+        writer.writerow({"vento": args.vento, "sigma":args.sigma, "seed":args.seed, "esito":"Errore nel lancio", "errore":"N/A", "lat_pre_land":"N/A", "long_pre_land":"N/A", 
+                         "yaw_pre_land":"N/A", "roll_pre_land":"N/A", "pitch_pre_land":"N/A",
+                         "lat":"N/A", "long":"N/A", "yaw":"N/A"}) #scrivo i risultati registrati nel dizionario, nel file csv 
         master.close()
         sys.exit(1)
     else:
-        writer.writerow({"vento": args.vento, "sigma":args.sigma, "seed":args.seed, "esito":"ok", "errore":risultato["errore"], "lat":risultato["lat"], "long":risultato["long"], "yaw":risultato["yaw"]}) #scrivo i risultati registrati nel dizionario, nel file csv 
+        writer.writerow({"vento": args.vento, "sigma":args.sigma, "seed":args.seed, "esito":"ok", "errore":risultato["errore"], 
+                         "lat_pre_land":risultato["lat_pre_land"], "long_pre_land":risultato["long_pre_land"],
+                         "yaw_pre_land":risultato["yaw_pre_land"], "roll_pre_land":risultato["roll_pre_land"], "pitch_pre_land":risultato["pitch_pre_land"],
+                         "lat":risultato["lat"], "long":risultato["long"], "yaw":risultato["yaw"]}) #scrivo i risultati registrati nel dizionario, nel file csv 
         master.close()
         sys.exit(0)

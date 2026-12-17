@@ -288,8 +288,8 @@ class ArucoLanding:
                     continue
                 else: 
                     print("Terzo allineamento completato, atterraggio...")
-                    roll, pitch, yaw = self.get_local_attitude()
-                    print("Attitudine pre-atterraggio roll: ", roll, " pitch: ", pitch, " yaw: ", yaw)
+                    roll_preatterraggio, pitch_preatterraggio, yaw_preatterraggio = self.get_local_attitude()
+                    print("Attitudine pre-atterraggio roll: ", roll_preatterraggio, " pitch: ", pitch_preatterraggio, " yaw: ", yaw_preatterraggio)
                     x_preatterraggio,y_preatterraggio,z_preatterraggio = utils.posizione_reale_gazebo() # leggo la posizione subito prima di atterrare per poter misurare l'effetto del vento
                     atterrato = self.atterraggio_drone()
                     x,y,z = utils.posizione_reale_gazebo() #prendo la posizione in NED e la cambio per averla in coordinate globali
@@ -321,14 +321,18 @@ class ArucoLanding:
                             0, # param5
                             0, # param6
                             0) # param7
-                        return dict(esito="fallito_disarmo", errore=errore, lat=lat, long=long, yaw=yaw)
+                        return dict(esito="fallito_disarmo", errore=errore, lat_pre_land = lat_preatterraggio, long_pre_land = long_preatterraggio, 
+                                    yaw_pre_land = yaw_preatterraggio, roll_pre_land = roll_preatterraggio, pitch_pre_land = pitch_preatterraggio,
+                                    lat=lat, long=long, yaw=yaw)
                         
 
                     print("Posizione pre-atterraggio lat: ", lat_preatterraggio, " long: ", long_preatterraggio)
                     print("Atterraggio avvenuto alle coordinate lat: ", lat, " long: ", long, " e con yaw: ", yaw)
                     print("Errore nell'atterraggio: ", errore)
                     print("Fase 3 completata")
-                    return dict(esito="ok", errore=errore, lat=lat, long=long, yaw=yaw)
+                    return dict(esito="ok", errore=errore, lat_pre_land = lat_preatterraggio, long_pre_land = long_preatterraggio, 
+                                yaw_pre_land = yaw_preatterraggio, roll_pre_land = roll_preatterraggio, pitch_pre_land = pitch_preatterraggio,
+                                lat=lat, long=long, yaw=yaw)
             else :
                 contatore_frame = 0
                 vx = np.clip(self.KP_3 * err_avanti, -self.VMAX_3, self.VMAX_3)
