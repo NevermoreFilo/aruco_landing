@@ -1,0 +1,7 @@
+# Iris is X frame
+FRAME_CLASS	     1
+FRAME_TYPE	     1
+
+MOT_THST_HOVER   0.25
+MOT_SPIN_ARM     0.05
+MOT_SPIN_MIN     0.08
