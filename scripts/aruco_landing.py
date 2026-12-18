@@ -291,21 +291,21 @@ class ArucoLanding:
                     roll_preatterraggio, pitch_preatterraggio, yaw_preatterraggio = self.get_local_attitude()
                     print("Attitudine pre-atterraggio roll: ", roll_preatterraggio, " pitch: ", pitch_preatterraggio, " yaw: ", yaw_preatterraggio)
                     x_preatterraggio,y_preatterraggio,z_preatterraggio = utils.posizione_reale_gazebo() # leggo la posizione subito prima di atterrare per poter misurare l'effetto del vento
-                    atterrato = self.atterraggio_drone()
-                    x,y,z = utils.posizione_reale_gazebo() #prendo la posizione in NED e la cambio per averla in coordinate globali
+                    #x_preatterraggio,y_preatterraggio,z_preatterraggio = utils.posizione_reale_gazebo(modello="dji_f450") # leggo la posizione subito prima di atterrare per poter misurare l'effetto del vento
                     lat_preatterraggio, long_preatterraggio, _ = pm.ned2geodetic(
                         y_preatterraggio, x_preatterraggio, z_preatterraggio, # conversione ENU -> NED
                         self.coordinate_origine[0], self.coordinate_origine[1], self.coordinate_origine[2]
                     )
                     lat, long, _ = pm.ned2geodetic(
-                        y, x, -z, # conversione ENU -> NED
+                        y_preatterraggio, x_preatterraggio, -z_preatterraggio, # conversione ENU -> NED
                         self.coordinate_origine[0], self.coordinate_origine[1], self.coordinate_origine[2]
                     )
                     yaw = self.stato['ATTITUDE'].yaw
-                    errore = geopy.distance.geodesic(
+                    errore = geopy.distance.geodesic(   
                         (lat, long),
                         (self.coordinate_globali_stazione[0], self.coordinate_globali_stazione[1])
                     ).meters
+                    atterrato = self.atterraggio_drone()
 
                     if (not atterrato): # forzo disarm e loggo la posizione
                         print("Motori disarmati forzatamente")

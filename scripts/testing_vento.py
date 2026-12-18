@@ -10,11 +10,11 @@ ARDUPILOT_DIR = os.path.expanduser("~/ardupilot/Tools/autotest")   # adatta
 PYTHON_VENV = os.path.expanduser("~/arucoenv/bin/python3")          # interprete del virtualenv, usato direttamente
 VALORE_SIGMA = 3  # facciamo i test con il GPS nel caso peggiore
 RIPETIZIONI = 20
-CSV_OUT = "risultati_vento_alto.csv"
+CSV_OUT = "risultati_vento_basso.csv"
 CAMPI = ["livello_vento", "sigma", "seed", "esito", "errore", "lat_pre_land", "long_pre_land", "yaw_pre_land", "roll_pre_land", "pitch_pre_land", "lat", "long", "yaw"]
 PARAMETRI_CAMERA = os.path.expanduser("~/gz_ws/src/ardupilot_gazebo/config/gazebo-iris-gimbal.parm")
 
-VALORE_VENTO = "ALTO"      # etichetta del vento di base (deve corrispondere al <mean> impostato a mano nell'SDF, vedi nota in fondo)
+VALORE_VENTO = "BASSO"      # etichetta del vento di base (deve corrispondere al <mean> impostato a mano nell'SDF, vedi nota in fondo)
 INTENSITA_FOLATA_MIN = "0.70"   # ~5 nodi aggiuntivi
 INTENSITA_FOLATA_MAX = "1.01" # ~6 nodi
 

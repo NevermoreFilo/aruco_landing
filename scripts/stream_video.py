@@ -53,9 +53,10 @@ class StreamVideo:
         )
 
         self.dist_coeffs = np.zeros((5, 1)) # coefficienti distorsione della telecamera
-        self.HFOV = 1.047 # fov telecamera (letto da sdf)
-        self.TOPIC = ("/world/iris_runway/model/iris_with_gimbal/model/gimbal/link/"
-         "pitch_link/sensor/camera/image/enable_streaming")
+        self.HFOV = 2.0 # fov telecamera (letto da sdf)
+        self.TOPIC = ("/world/iris_runway/model/iris_with_gimbal/model/gimbal/link/"         "pitch_link/sensor/camera/image/enable_streaming")
+        #self.TOPIC = ("/world/iris_runway/model/dji_f450/model/gimbal/link/"
+        #            "pitch_link/sensor/camera/image/enable_streaming")
 
         self.flag_stream_attivo = False # flag che evita che il drone parta fino a quando lo stream non è online
 
